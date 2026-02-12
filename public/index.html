@@ -1,0 +1,121 @@
+<!-- Path: public/index.html -->
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Analytics Auth</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
+</head>
+<body class="bg-slate-950 text-slate-200 min-h-screen font-sans">
+    
+    <!-- AUTH VIEW -->
+    <div id="auth-ui" class="flex items-center justify-center min-h-screen p-4">
+        <div class="bg-slate-900 p-8 rounded-2xl border border-slate-800 w-full max-w-md">
+            <h1 class="text-2xl font-bold text-center mb-6">Digital Analytics Login</h1>
+            <div class="flex gap-2 mb-6 bg-slate-800 p-1 rounded-lg">
+                <button onclick="setMode('login')" id="btn-l" class="flex-1 py-2 rounded bg-blue-600">Login</button>
+                <button onclick="setMode('signup')" id="btn-s" class="flex-1 py-2 rounded">Signup</button>
+            </div>
+            <form id="f" class="space-y-4">
+                <div id="signup-only" class="hidden space-y-4">
+                    <select id="role" class="w-full bg-slate-800 p-3 rounded" onchange="checkPinField()">
+                        <option value="user">Normal User</option>
+                        <option value="admin">Admin</option>
+                    </select>
+                    <input type="text" id="name" placeholder="Name" class="w-full bg-slate-800 p-3 rounded">
+                </div>
+                <input type="email" id="email" placeholder="Email" required class="w-full bg-slate-800 p-3 rounded">
+                <input type="password" id="password" placeholder="Password" required class="w-full bg-slate-800 p-3 rounded">
+                <input type="text" id="pin" placeholder="Admin PIN" class="w-full bg-slate-800 p-3 rounded hidden">
+                <button type="submit" class="w-full bg-blue-600 py-3 rounded font-bold">Submit</button>
+            </form>
+            <p id="msg" class="mt-4 text-center text-sm"></p>
+        </div>
+    </div>
+
+    <!-- DASHBOARD VIEW -->
+    <div id="dash-ui" class="hidden p-6 max-w-6xl mx-auto">
+        <div class="flex justify-between items-center mb-10">
+            <h2 class="text-3xl font-bold">Welcome, <span id="u-name" class="text-blue-500"></span></h2>
+            <button onclick="logout()" class="text-slate-500 hover:text-red-500">Logout</button>
+        </div>
+        <div id="admin-v" class="hidden space-y-6">
+            <div class="bg-blue-600 p-8 rounded-2xl">
+                <p class="text-xs font-bold uppercase">Your Admin PIN</p>
+                <p id="u-pin" class="text-4xl font-mono font-black"></p>
+            </div>
+            <div class="bg-slate-900 rounded-2xl border border-slate-800 p-6">
+                <h3 class="font-bold mb-4">Connected Users</h3>
+                <div id="user-list" class="space-y-2"></div>
+            </div>
+        </div>
+        <div id="user-v" class="hidden bg-slate-900 p-8 rounded-2xl border border-slate-800">
+            <p class="text-slate-500">Connected to Admin:</p>
+            <p id="a-name" class="text-2xl font-bold"></p>
+        </div>
+    </div>
+
+    <script>
+        let mode = 'login';
+        function setMode(m) {
+            mode = m;
+            document.getElementById('signup-only').classList.toggle('hidden', m === 'login');
+            document.getElementById('btn-l').classList.toggle('bg-blue-600', m === 'login');
+            document.getElementById('btn-s').classList.toggle('bg-blue-600', m === 'signup');
+            checkPinField();
+        }
+        function checkPinField() {
+            const role = document.getElementById('role').value;
+            document.getElementById('pin').classList.toggle('hidden', mode === 'login' || role === 'admin');
+        }
+        document.getElementById('f').onsubmit = async (e) => {
+            e.preventDefault();
+            const body = {
+                email: document.getElementById('email').value,
+                password: document.getElementById('password').value,
+                name: document.getElementById('name').value,
+                role: document.getElementById('role').value,
+                adminPin: document.getElementById('pin').value
+            };
+            const res = await fetch(`/api/auth/${mode}`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(body)
+            });
+            const data = await res.json();
+            if (res.ok) {
+                if (mode === 'login') {
+                    localStorage.setItem('token', data.token);
+                    load();
+                } else {
+                    alert('Signup Success! Now Login.');
+                    setMode('login');
+                }
+            } else {
+                document.getElementById('msg').innerText = data.message;
+            }
+        };
+        async function load() {
+            const token = localStorage.getItem('token');
+            if (!token) return;
+            const res = await fetch('/api/auth/me', { headers: { 'Authorization': `Bearer ${token}` } });
+            const data = await res.json();
+            if (res.ok) {
+                document.getElementById('auth-ui').classList.add('hidden');
+                document.getElementById('dash-ui').classList.remove('hidden');
+                document.getElementById('u-name').innerText = data.user.name;
+                if (data.user.role === 'admin') {
+                    document.getElementById('admin-v').classList.remove('hidden');
+                    document.getElementById('u-pin').innerText = data.user.adminPin;
+                    document.getElementById('user-list').innerHTML = data.connectedUsers.map(u => `<div class="p-3 bg-slate-800 rounded">${u.name} (${u.email})</div>`).join('') || 'No users linked.';
+                } else {
+                    document.getElementById('user-v').classList.remove('hidden');
+                    document.getElementById('a-name').innerText = data.user.linkedAdmin ? data.user.linkedAdmin.name : 'Unknown';
+                }
+            }
+        }
+        function logout() { localStorage.removeItem('token'); location.reload(); }
+        load();
+    </script>
+</body>
+</html>
